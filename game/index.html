@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Crystal Vale — Open World Adventure</title>
+<!-- Crystal Vale: collect 12 Sky Crystals across the vale and return to the portal. -->
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{width:100%;height:100%;overflow:hidden;background:#0b1d2a;font-family:'Segoe UI',system-ui,-apple-system,sans-serif;color:#fff;user-select:none}
+  #game{position:absolute;inset:0;display:block}
+  .panel{position:absolute;background:rgba(10,25,38,.78);border:1px solid rgba(140,220,255,.35);border-radius:14px;backdrop-filter:blur(6px);box-shadow:0 6px 24px rgba(0,0,0,.4)}
+  #hud{top:12px;left:12px;padding:10px 14px;min-width:210px}
+  #hud h1{font-size:17px;letter-spacing:.5px;color:#aee7ff}
+  #quest{font-size:13px;margin:4px 0 8px;color:#e8f6ff;line-height:1.35}
+  .bar{height:10px;background:rgba(255,255,255,.15);border-radius:6px;overflow:hidden;margin:3px 0 7px}
+  .bar>i{display:block;height:100%;border-radius:6px;transition:width .25s}
+  #hpFill{background:linear-gradient(90deg,#ff5f6d,#ffb36b);width:100%}
+  #xpFill{background:linear-gradient(90deg,#38e1c6,#7ee787);width:0%}
+  .lbl{font-size:11px;color:#bfe3f5;display:flex;justify-content:space-between}
+  #stats{top:12px;right:12px;padding:10px 14px;text-align:right;font-size:14px;line-height:1.55}
+  #stats b{color:#ffe27a;font-size:17px}
+  #mapWrap{right:12px;bottom:12px;padding:6px}
+  #minimap{display:block;border-radius:9px}
+  #toast{left:50%;top:16%;transform:translateX(-50%);padding:10px 22px;font-size:17px;font-weight:600;color:#fff7cf;opacity:0;transition:opacity .3s;pointer-events:none;text-align:center;white-space:nowrap}
+  #overlay{inset:0;position:absolute;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at center,rgba(8,30,48,.55),rgba(4,14,24,.88));z-index:10}
+  #card{max-width:560px;width:92%;padding:30px 34px;text-align:center}
+  #card h1{font-size:40px;background:linear-gradient(90deg,#7ee7ff,#a7f3c9,#ffe27a);-webkit-background-clip:text;background-clip:text;color:transparent;margin-bottom:6px}
+  #card h2{font-size:15px;font-weight:500;color:#bfe3f5;margin-bottom:16px;letter-spacing:2px}
+  #card p{font-size:15px;line-height:1.65;color:#e8f6ff;margin-bottom:12px}
+  .keys{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:14px 0 20px}
+  .key{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.3);border-bottom-width:3px;border-radius:8px;padding:5px 11px;font-size:13px}
+  button{cursor:pointer;border:none;border-radius:12px;padding:13px 38px;font-size:18px;font-weight:700;color:#07303f;background:linear-gradient(90deg,#5ee7df,#7ee787);box-shadow:0 6px 20px rgba(94,231,223,.4);transition:transform .15s}
+  button:hover{transform:translateY(-2px) scale(1.03)}
+  #touchUI{position:absolute;inset:0;pointer-events:none;z-index:5;display:none}
+  #joy{position:absolute;left:26px;bottom:30px;width:118px;height:118px;border-radius:50%;background:rgba(255,255,255,.08);border:2px solid rgba(255,255,255,.3);pointer-events:auto}
+  #stick{position:absolute;left:50%;top:50%;width:50px;height:50px;margin:-25px;border-radius:50%;background:rgba(174,231,255,.75)}
+  #atkBtn{position:absolute;right:30px;bottom:44px;width:84px;height:84px;border-radius:50%;font-size:30px;padding:0;pointer-events:auto}
+  #dashBtn{position:absolute;right:126px;bottom:26px;width:62px;height:62px;border-radius:50%;font-size:22px;padding:0;pointer-events:auto;background:linear-gradient(90deg,#ffd36b,#ffb36b)}
+  @media (pointer:coarse){#touchUI.on{display:block}#mapWrap{bottom:170px}#hud{min-width:170px}#card h1{font-size:30px}}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud" class="panel">
+  <h1>💎 Crystal Vale</h1>
+  <div id="quest">Collect the 12 Sky Crystals scattered across the vale.</div>
+  <div class="lbl"><span>❤️ Health</span><span id="hpTxt">100</span></div>
+  <div class="bar"><i id="hpFill"></i></div>
+  <div class="lbl"><span>⭐ Level <span id="lvl">1</span></span><span id="xpTxt">0 XP</span></div>
+  <div class="bar"><i id="xpFill"></i></div>
+</div>
+
+<div id="stats" class="panel">
+  💎 <b id="crystals">0 / 12</b><br>
+  🪙 <b id="coins">0</b> &nbsp; ⏱ <b id="time">0:00</b>
+</div>
+
+<div id="mapWrap" class="panel"><canvas id="minimap" width="150" height="150"></canvas></div>
+<div id="toast" class="panel"></div>
+
+<div id="touchUI">
+  <div id="joy"><div id="stick"></div></div>
+  <button id="dashBtn">💨</button>
+  <button id="atkBtn">⚔️</button>
+</div>
+
+<div id="overlay">
+  <div id="card" class="panel">
+    <h1>Crystal Vale</h1>
+    <h2>AN OPEN-WORLD ADVENTURE</h2>
+    <p>The Sky Crystals have shattered across the vale — through pine forests, over the river, past the old village and up to the snowy peaks. Recover all <b>12 crystals</b>, then return to the glowing portal to restore the light.</p>
+    <p>⚠️ Shadow slimes guard the wilds. Fight them, level up, and grab hearts &amp; coins along the way!</p>
+    <div class="keys">
+      <span class="key">W A S D / ←↑↓→ Move</span>
+      <span class="key">SPACE / J Attack</span>
+      <span class="key">SHIFT Dash</span>
+      <span class="key">📱 Touch joystick</span>
+    </div>
+    <button id="startBtn">▶ Start Adventure</button>
+  </div>
+</div>
+
+<script>
+'use strict';
+const cv=document.getElementById('game'),ctx=cv.getContext('2d');
+const mm=document.getElementById('minimap'),mmx=mm.getContext('2d');
+let W,H;function resize(){W=cv.width=innerWidth;H=cv.height=innerHeight}addEventListener('resize',resize);resize();
+
+/* ---------- world generation (seeded, deterministic) ---------- */
+let seed=20261224;const rnd=()=>{seed=(seed*1103515245+12345)&0x7fffffff;return seed/0x7fffffff};
+const WORLD=3600;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const dist2=(a,b)=>{const dx=a.x-b.x,dy=a.y-b.y;return dx*dx+dy*dy};
+
+const trees=[],rocks=[],flowers=[],houses=[],crystals=[],coinsArr=[],hearts=[],enemies=[],npcs=[];
+const riverX=y=>WORLD*0.55+Math.sin(y*0.0016)*260;
+function clearOf(x,y,r){return Math.hypot(x-WORLD/2,y-WORLD/2)>r&&Math.abs(x-riverX(y))>95}
+for(let i=0;i<520;i++){const x=rnd()*WORLD,y=rnd()*WORLD;if(clearOf(x,y,190))trees.push({x,y,s:.75+rnd()*.8,pine:y<WORLD*.32,hue:rnd()})}
+for(let i=0;i<130;i++){const x=rnd()*WORLD,y=rnd()*WORLD;if(clearOf(x,y,150))rocks.push({x,y,s:.6+rnd()*1.1})}
+for(let i=0;i<420;i++)flowers.push({x:rnd()*WORLD,y:rnd()*WORLD,c:['#ff8fb2','#ffe27a','#c39bff','#ffffff'][i%4]});
+/* village */
+const vx=WORLD*.30,vy=WORLD*.68;
+for(let i=0;i<7;i++)houses.push({x:vx+(i%4)*150-220,y:vy+Math.floor(i/4)*170-80,w:96,h:78,c:['#e8b07d','#d98c6a','#e6c98f','#c97b5e'][i%4],roof:['#a63d40','#7d4a8f','#3f6d8e','#b85c38'][i%4]});
+npcs.push({x:vx,y:vy+130,c:'#ffd36b',name:'Elder Mira',line:'The crystals fell in every corner of the vale, hero!'},
+          {x:vx-260,y:vy-40,c:'#8fd0ff',name:'Fisher Tom',line:'Mind the slimes near the river bridge!'},
+          {x:WORLD*.78,y:WORLD*.24,c:'#ffb2d9',name:'Scout Ana',line:'Snow peaks hide the brightest crystal of all.'});
+/* crystals spread over biomes */
+const spots=[[.12,.14],[.5,.08],[.86,.16],[.2,.42],[.72,.4],[.92,.55],[.1,.72],[.45,.6],[.64,.78],[.88,.86],[.3,.9],[.58,.3]];
+spots.forEach(s=>crystals.push({x:s[0]*WORLD,y:s[1]*WORLD,got:false,ph:rnd()*6.28}));
+for(let i=0;i<46;i++){const x=rnd()*WORLD,y=rnd()*WORLD;if(clearOf(x,y,120))coinsArr.push({x,y,got:false,ph:rnd()*6.28})}
+for(let i=0;i<9;i++)hearts.push({x:200+rnd()*(WORLD-400),y:200+rnd()*(WORLD-400),got:false,ph:rnd()*6.28});
+for(let i=0;i<26;i++){const x=rnd()*WORLD,y=rnd()*WORLD;if(Math.hypot(x-WORLD/2,y-WORLD/2)>420)enemies.push(mkEnemy(x,y))}
+function mkEnemy(x,y){const tough=y<WORLD*.3;return{x,y,hp:tough?55:32,max:tough?55:32,sp:tough?52:66,dmg:tough?14:9,r:tough?24:19,tough,ph:rnd()*6.28,hitT:0,dead:false}}
+
+/* ---------- state ---------- */
+const P={x:WORLD/2,y:WORLD/2,r:17,hp:100,maxhp:100,face:1,walk:0,atkT:0,dashT:0,dashCD:0,hurtT:0,lvl:1,xp:0};
+const portal={x:WORLD/2,y:WORLD/2-150};
+let playing=false,over=false,got=0,coinN=0,startT=0,elapsed=0,shake=0;
+const parts=[],floats=[];
+const keys={};let joyVec={x:0,y:0};
+
+addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if([' ','arrowup','arrowdown'].includes(e.key.toLowerCase()))e.preventDefault();
+  if(playing&&(e.key===' '||e.key.toLowerCase()==='j'))attack();
+  if(playing&&e.key==='Shift')dash();});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+
+/* touch joystick */
+const joy=document.getElementById('joy'),stick=document.getElementById('stick');let joyId=null;
+joy.addEventListener('pointerdown',e=>{joyId=e.pointerId;joy.setPointerCapture(joyId);joyMove(e)});
+joy.addEventListener('pointermove',e=>{if(e.pointerId===joyId)joyMove(e)});
+const joyEnd=e=>{if(e.pointerId===joyId){joyId=null;joyVec={x:0,y:0};stick.style.transform=''}};
+joy.addEventListener('pointerup',joyEnd);joy.addEventListener('pointercancel',joyEnd);
+function joyMove(e){const r=joy.getBoundingClientRect();let dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2);
+  const d=Math.hypot(dx,dy),m=r.width/2-8;if(d>m){dx*=m/d;dy*=m/d}
+  stick.style.transform=`translate(${dx}px,${dy}px)`;joyVec={x:dx/m,y:dy/m}}
+document.getElementById('atkBtn').addEventListener('pointerdown',e=>{e.preventDefault();attack()});
+document.getElementById('dashBtn').addEventListener('pointerdown',e=>{e.preventDefault();dash()});
+
+/* ---------- audio (tiny synth, no assets) ---------- */
+let AC=null;function beep(f,d=.12,type='sine',v=.12){try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();
+  const o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.value=f;
+  g.gain.setValueAtTime(v,AC.currentTime);g.gain.exponentialRampToValueAtTime(.001,AC.currentTime+d);
+  o.connect(g).connect(AC.destination);o.start();o.stop(AC.currentTime+d)}catch(e){}}
+const sfx={coin:()=>{beep(990,.08);setTimeout(()=>beep(1320,.12),60)},
+  crystal:()=>{[660,880,1100,1320].forEach((f,i)=>setTimeout(()=>beep(f,.18,'triangle',.14),i*80))},
+  hit:()=>beep(180,.1,'square',.08),hurt:()=>beep(120,.2,'sawtooth',.1),
+  level:()=>{[523,659,784,1046].forEach((f,i)=>setTimeout(()=>beep(f,.2,'triangle',.14),i*90))},
+  win:()=>{[523,659,784,1046,1318,1568].forEach((f,i)=>setTimeout(()=>beep(f,.35,'triangle',.15),i*140))}};
+
+/* ---------- helpers ---------- */
+const $=id=>document.getElementById(id);
+let toastTimer=null;
+function toast(msg){const t=$('toast');t.textContent=msg;t.style.opacity=1;clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.style.opacity=0,2600)}
+function burst(x,y,c,n=16){for(let i=0;i<n;i++){const a=rnd()*6.28,s=40+rnd()*150;parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-40,life:.7+rnd()*.5,c,r:2+rnd()*3.5})}}
+function floatTxt(x,y,txt,c='#fff'){floats.push({x,y,txt,c,life:1.1})}
+function gainXP(n){P.xp+=n;const need=P.lvl*60;if(P.xp>=need){P.xp-=need;P.lvl++;P.maxhp+=20;P.hp=P.maxhp;sfx.level();
+  toast('⭐ Level '+P.lvl+'! Health restored');burst(P.x,P.y,'#ffe27a',30);$('lvl').textContent=P.lvl}
+  $('xpFill').style.width=(P.xp/(P.lvl*60)*100)+'%';$('xpTxt').textContent=P.xp+' XP'}
+function setHP(){$('hpFill').style.width=clamp(P.hp/P.maxhp*100,0,100)+'%';$('hpTxt').textContent=Math.ceil(P.hp)+' / '+P.maxhp}
+
+function attack(){if(!playing||over||P.atkT>0)return;P.atkT=.32;sfx.hit();
+  enemies.forEach(e=>{if(e.dead)return;const d=Math.hypot(e.x-P.x,e.y-P.y);
+    if(d<92){e.hp-=16+P.lvl*4;e.hitT=.18;const a=Math.atan2(e.y-P.y,e.x-P.x);e.x+=Math.cos(a)*34;e.y+=Math.sin(a)*34;
+      burst(e.x,e.y,'#b388ff',8);floatTxt(e.x,e.y-30,'-'+(16+P.lvl*4),'#ffd36b');
+      if(e.hp<=0){e.dead=true;burst(e.x,e.y,e.tough?'#ff8fb2':'#9be15d',26);gainXP(e.tough?45:25);
+        coinN+=e.tough?5:2;$('coins').textContent=coinN;floatTxt(e.x,e.y-46,'+'+(e.tough?5:2)+' 🪙','#ffe27a')}}})}
+function dash(){if(!playing||over||P.dashCD>0)return;P.dashT=.18;P.dashCD=1.1;beep(520,.15,'sine',.06)}
+
+/* ---------- update ---------- */
+let last=performance.now();
+function update(now){
+  const dt=Math.min(.033,(now-last)/1000);last=now;
+  if(playing&&!over){
+    elapsed=(now-startT)/1000;
+    $('time').textContent=Math.floor(elapsed/60)+':'+String(Math.floor(elapsed%60)).padStart(2,'0');
+    let dx=(keys['d']||keys['arrowright']?1:0)-(keys['a']||keys['arrowleft']?1:0)+joyVec.x;
+    let dy=(keys['s']||keys['arrowdown']?1:0)-(keys['w']||keys['arrowup']?1:0)+joyVec.y;
+    const len=Math.hypot(dx,dy);if(len>1){dx/=len;dy/=len}
+    P.atkT-=dt;P.dashCD-=dt;P.hurtT-=dt;
+    let sp=245;if(P.dashT>0){sp=640;P.dashT-=dt;burst(P.x,P.y,'#aee7ff',1)}
+    const inRiver=Math.abs(P.x-riverX(P.y))<62;
+    if(inRiver)sp*=.55;
+    P.x=clamp(P.x+dx*sp*dt,30,WORLD-30);P.y=clamp(P.y+dy*sp*dt,30,WORLD-30);
+    if(dx)P.face=dx>0?1:-1;
+    if(len>.1)P.walk+=dt*11;
+    /* solid trees/houses */
+    trees.forEach(t=>{const d=Math.hypot(P.x-t.x,P.y-t.y);if(d<26*t.s&&d>0){P.x=t.x+(P.x-t.x)/d*26*t.s;P.y=t.y+(P.y-t.y)/d*26*t.s}});
+    houses.forEach(h=>{if(Math.abs(P.x-h.x)<h.w/2+12&&Math.abs(P.y-h.y)<h.h/2+12){P.y=h.y+(P.y>h.y?h.h/2+12:-h.h/2-12)}});
+    /* pickups */
+    crystals.forEach(c=>{if(!c.got&&Math.hypot(P.x-c.x,P.y-c.y)<42){c.got=true;got++;sfx.crystal();
+      burst(c.x,c.y,'#7ee7ff',34);$('crystals').textContent=got+' / 12';gainXP(30);
+      toast(got>=12?'✨ All 12 crystals! Return to the portal!':'💎 Crystal '+got+' / 12');
+      if(got>=12)$('quest').textContent='All crystals recovered! Return to the glowing portal at the vale center.';}});
+    coinsArr.forEach(c=>{if(!c.got&&Math.hypot(P.x-c.x,P.y-c.y)<34){c.got=true;coinN++;sfx.coin();$('coins').textContent=coinN;burst(c.x,c.y,'#ffe27a',7)}});
+    hearts.forEach(h=>{if(!h.got&&Math.hypot(P.x-h.x,P.y-h.y)<36&&P.hp<P.maxhp){h.got=true;P.hp=Math.min(P.maxhp,P.hp+35);setHP();beep(740,.2,'triangle');floatTxt(P.x,P.y-40,'+35 ❤️','#ff8fb2')}});
+    npcs.forEach(n=>{if(!n.said&&Math.hypot(P.x-n.x,P.y-n.y)<85){n.said=true;toast('💬 '+n.name+': “'+n.line+'”')}});
+    /* enemies */
+    enemies.forEach(e=>{if(e.dead)return;e.hitT-=dt;const d=Math.hypot(P.x-e.x,P.y-e.y);
+      if(d<340&&d>e.r+14){e.x+=(P.x-e.x)/d*e.sp*dt;e.y+=(P.y-e.y)/d*e.sp*dt}
+      else{e.x+=Math.sin(now*.0006+e.ph)*14*dt;e.y+=Math.cos(now*.0005+e.ph)*14*dt}
+      if(d<e.r+P.r&&P.hurtT<=0){P.hp-=e.dmg;P.hurtT=.7;shake=7;sfx.hurt();setHP();burst(P.x,P.y,'#ff5f6d',10);
+        if(P.hp<=0)gameOver(false)}});
+    /* portal */
+    if(got>=12&&Math.hypot(P.x-portal.x,P.y-portal.y)<58)gameOver(true);
+    if(rnd()<.25)parts.push({x:P.x+(rnd()-.5)*900,y:P.y+(rnd()-.5)*700,vx:12,vy:-9,life:2.4,c:'rgba(255,255,190,.8)',r:1.6});
+  }
+  for(let i=parts.length-1;i>=0;i--){const p=parts[i];p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=130*dt;p.life-=dt;if(p.life<=0)parts.splice(i,1)}
+  for(let i=floats.length-1;i>=0;i--){floats[i].y-=42*dt;floats[i].life-=dt;if(floats[i].life<=0)floats.splice(i,1)}
+  shake=Math.max(0,shake-40*dt);
+  draw(now/1000);
+  requestAnimationFrame(update);
+}
+
+/* ---------- draw ---------- */
+function draw(t){
+  const camX=clamp(P.x-W/2,0,Math.max(0,WORLD-W)),camY=clamp(P.y-H/2,0,Math.max(0,WORLD-H));
+  const sx=(Math.random()-.5)*shake,sy=(Math.random()-.5)*shake;
+  ctx.save();ctx.translate(-camX+sx,-camY+sy);
+  /* ground biomes */
+  const g=ctx.createLinearGradient(0,0,0,WORLD);
+  g.addColorStop(0,'#dfeef5');g.addColorStop(.3,'#8fce7a');g.addColorStop(.62,'#6fbf63');g.addColorStop(1,'#e9d28a');
+  ctx.fillStyle=g;ctx.fillRect(camX-40,camY-40,W+80,H+80);
+  /* meadow patches */
+  ctx.fillStyle='rgba(255,255,255,.07)';
+  for(let i=0;i<26;i++){const px=(i*733)%WORLD,py=(i*1049)%WORLD;ctx.beginPath();ctx.ellipse(px,py,190,90,i,0,6.29);ctx.fill()}
+  /* river */
+  ctx.strokeStyle='#4db8e8';ctx.lineWidth=124;ctx.lineCap='round';ctx.beginPath();
+  for(let y=-60;y<=WORLD+60;y+=90){const x=riverX(y);y<0?ctx.moveTo(x,y):ctx.lineTo(x,y)}ctx.stroke();
+  ctx.strokeStyle='rgba(255,255,255,.45)';ctx.lineWidth=7;ctx.setLineDash([26,34]);ctx.lineDashOffset=-t*60;ctx.beginPath();
+  for(let y=-60;y<=WORLD+60;y+=90){const x=riverX(y)-24;y<0?ctx.moveTo(x,y):ctx.lineTo(x,y)}ctx.stroke();ctx.setLineDash([]);
+  /* bridge */
+  const by=WORLD*.52,bx=riverX(by);
+  ctx.fillStyle='#a9743f';ctx.fillRect(bx-105,by-34,210,68);
+  ctx.fillStyle='#c08a4e';for(let i=0;i<7;i++)ctx.fillRect(bx-100+i*30,by-34,22,68);
+  /* paths to portal */
+  ctx.strokeStyle='rgba(222,196,140,.8)';ctx.lineWidth=42;ctx.beginPath();
+  ctx.moveTo(vx,vy);ctx.quadraticCurveTo(WORLD*.42,WORLD*.55,portal.x,portal.y);ctx.stroke();
+  /* flowers */
+  flowers.forEach(f=>{if(Math.abs(f.x-P.x)>W/2+30||Math.abs(f.y-P.y)>H/2+30)return;
+    ctx.fillStyle=f.c;ctx.beginPath();ctx.arc(f.x,f.y,3.4,0,6.29);ctx.fill()});
+  /* portal */
+  const pulse=1+Math.sin(t*3)*.07;
+  ctx.save();ctx.translate(portal.x,portal.y);ctx.scale(pulse,pulse);
+  const pg=ctx.createRadialGradient(0,0,4,0,0,58);
+  pg.addColorStop(0,got>=12?'rgba(255,240,170,.95)':'rgba(160,220,255,.75)');pg.addColorStop(1,'rgba(90,160,255,0)');
+  ctx.fillStyle=pg;ctx.beginPath();ctx.arc(0,0,58,0,6.29);ctx.fill();
+  ctx.strokeStyle=got>=12?'#ffe27a':'#8fd0ff';ctx.lineWidth=5;
+  ctx.beginPath();ctx.ellipse(0,0,34,46,0,0,6.29);ctx.stroke();ctx.restore();
+  ctx.fillStyle='#fff';ctx.font='bold 15px sans-serif';ctx.textAlign='center';
+  ctx.fillText(got>=12?'✨ ENTER THE PORTAL ✨':'Portal ('+got+'/12 💎)',portal.x,portal.y-66);
+  /* houses */
+  houses.forEach(h=>{ctx.fillStyle='rgba(0,0,0,.18)';ctx.fillRect(h.x-h.w/2+6,h.y-h.h/2+10,h.w,h.h);
+    ctx.fillStyle=h.c;ctx.fillRect(h.x-h.w/2,h.y-h.h/2,h.w,h.h);
+    ctx.fillStyle=h.roof;ctx.beginPath();ctx.moveTo(h.x-h.w/2-10,h.y-h.h/2);ctx.lineTo(h.x,h.y-h.h/2-42);ctx.lineTo(h.x+h.w/2+10,h.y-h.h/2);ctx.closePath();ctx.fill();
+    ctx.fillStyle='#6b4423';ctx.fillRect(h.x-11,h.y+8,22,31);
+    ctx.fillStyle='#fff3b0';ctx.fillRect(h.x-h.w/2+13,h.y-12,17,17);ctx.fillRect(h.x+h.w/2-30,h.y-12,17,17)});
+  /* pickups */
+  coinsArr.forEach(c=>{if(c.got)return;const bob=Math.sin(t*4+c.ph)*4;
+    ctx.fillStyle='#ffd93b';ctx.strokeStyle='#c79a12';ctx.lineWidth=2;
+    ctx.beginPath();ctx.ellipse(c.x,c.y+bob,9*Math.abs(Math.cos(t*3+c.ph))*.7+3,10,0,0,6.29);ctx.fill();ctx.stroke()});
+  hearts.forEach(h=>{if(h.got)return;ctx.font='24px sans-serif';ctx.textAlign='center';
+    ctx.fillText('❤️',h.x,h.y+Math.sin(t*3+h.ph)*5)});
+  crystals.forEach(c=>{if(c.got)return;const bob=Math.sin(t*2.6+c.ph)*7;
+    ctx.save();ctx.translate(c.x,c.y+bob);
+    const cg=ctx.createRadialGradient(0,0,2,0,0,44);cg.addColorStop(0,'rgba(160,240,255,.85)');cg.addColorStop(1,'rgba(80,180,255,0)');
+    ctx.fillStyle=cg;ctx.beginPath();ctx.arc(0,0,44,0,6.29);ctx.fill();
+    ctx.fillStyle='#8fe9ff';ctx.strokeStyle='#e6fbff';ctx.lineWidth=2;
+    ctx.beginPath();ctx.moveTo(0,-24);ctx.lineTo(14,-4);ctx.lineTo(0,24);ctx.lineTo(-14,-4);ctx.closePath();ctx.fill();ctx.stroke();
+    ctx.fillStyle='rgba(255,255,255,.75)';ctx.beginPath();ctx.moveTo(0,-24);ctx.lineTo(7,-4);ctx.lineTo(0,10);ctx.lineTo(-7,-4);ctx.closePath();ctx.fill();
+    ctx.restore()});
+  /* rocks + trees sorted-ish */
+  rocks.forEach(r=>{ctx.fillStyle='#8d99a6';ctx.beginPath();ctx.ellipse(r.x,r.y,20*r.s,14*r.s,.4,0,6.29);ctx.fill();
+    ctx.fillStyle='#aeb9c4';ctx.beginPath();ctx.ellipse(r.x-5*r.s,r.y-5*r.s,12*r.s,8*r.s,.4,0,6.29);ctx.fill()});
+  trees.forEach(tr=>{if(Math.abs(tr.x-P.x)>W/2+90||Math.abs(tr.y-P.y)>H/2+110)return;
+    ctx.fillStyle='rgba(0,0,0,.16)';ctx.beginPath();ctx.ellipse(tr.x+8,tr.y+16,30*tr.s,10*tr.s,0,0,6.29);ctx.fill();
+    ctx.fillStyle='#7a4a26';ctx.fillRect(tr.x-5*tr.s,tr.y,10*tr.s,24*tr.s);
+    if(tr.pine){ctx.fillStyle=tr.hue>.5?'#2e7d5b':'#359268';
+      for(let i=0;i<3;i++){const w=(40-i*10)*tr.s,y=tr.y+6-i*24*tr.s;
+        ctx.beginPath();ctx.moveTo(tr.x-w/2,y);ctx.lineTo(tr.x,y-42*tr.s);ctx.lineTo(tr.x+w/2,y);ctx.closePath();ctx.fill()}
+      ctx.fillStyle='rgba(255,255,255,.85)';ctx.beginPath();ctx.moveTo(tr.x-9*tr.s,tr.y-58*tr.s);ctx.lineTo(tr.x,tr.y-84*tr.s);ctx.lineTo(tr.x+9*tr.s,tr.y-58*tr.s);ctx.closePath();ctx.fill();
+    }else{const cols=['#3f9e4d','#57b34a','#2f8f5b'];
+      [[0,-34,30],[-22,-16,22],[22,-16,22]].forEach((o,i)=>{ctx.fillStyle=cols[i%3];
+        ctx.beginPath();ctx.arc(tr.x+o[0]*tr.s,tr.y+o[1]*tr.s,o[2]*tr.s,0,6.29);ctx.fill()})}});
+  /* npcs */
+  npcs.forEach(n=>{ctx.fillStyle='rgba(0,0,0,.2)';ctx.beginPath();ctx.ellipse(n.x,n.y+16,15,5,0,0,6.29);ctx.fill();
+    ctx.fillStyle=n.c;ctx.beginPath();ctx.arc(n.x,n.y,15,0,6.29);ctx.fill();
+    ctx.fillStyle='#ffe0bd';ctx.beginPath();ctx.arc(n.x,n.y-13,10,0,6.29);ctx.fill();
+    ctx.fillStyle='#fff';ctx.font='bold 12px sans-serif';ctx.textAlign='center';ctx.fillText(n.name,n.x,n.y-32)});
+  /* enemies */
+  enemies.forEach(e=>{if(e.dead||Math.abs(e.x-P.x)>W/2+80||Math.abs(e.y-P.y)>H/2+80)return;
+    const sq=1+Math.sin(t*7+e.ph)*.12;
+    ctx.fillStyle='rgba(0,0,0,.22)';ctx.beginPath();ctx.ellipse(e.x,e.y+e.r*.8,e.r,6,0,0,6.29);ctx.fill();
+    ctx.fillStyle=e.hitT>0?'#ffffff':(e.tough?'#7b4bb5':'#4a9e57');
+    ctx.beginPath();ctx.ellipse(e.x,e.y,e.r*sq,e.r/sq,0,0,6.29);ctx.fill();
+    ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(e.x-7,e.y-4,5,0,6.29);ctx.arc(e.x+7,e.y-4,5,0,6.29);ctx.fill();
+    ctx.fillStyle='#1c2430';ctx.beginPath();ctx.arc(e.x-7,e.y-3,2.4,0,6.29);ctx.arc(e.x+7,e.y-3,2.4,0,6.29);ctx.fill();
+    if(e.tough){ctx.fillStyle='#ffd93b';ctx.font='15px sans-serif';ctx.textAlign='center';ctx.fillText('👑',e.x,e.y-e.r-8)}
+    ctx.fillStyle='rgba(0,0,0,.45)';ctx.fillRect(e.x-20,e.y-e.r-16,40,6);
+    ctx.fillStyle='#ff5f6d';ctx.fillRect(e.x-20,e.y-e.r-16,40*clamp(e.hp/e.max,0,1),6)});
+  /* player */
+  const bobY=Math.abs(Math.sin(P.walk))*4;
+  ctx.save();ctx.translate(P.x,P.y-bobY);
+  if(P.hurtT>0&&Math.floor(t*14)%2)ctx.globalAlpha=.45;
+  ctx.fillStyle='rgba(0,0,0,.25)';ctx.beginPath();ctx.ellipse(0,20+bobY,16,6,0,0,6.29);ctx.fill();
+  ctx.fillStyle='#2b6cb0';ctx.beginPath();ctx.arc(0,2,16,0,6.29);ctx.fill();          /* cloak */
+  ctx.fillStyle='#4299e1';ctx.beginPath();ctx.arc(0,-2,13,0,6.29);ctx.fill();
+  ctx.fillStyle='#ffe0bd';ctx.beginPath();ctx.arc(0,-14,10.5,0,6.29);ctx.fill();     /* head */
+  ctx.fillStyle='#744210';ctx.beginPath();ctx.arc(0,-18,10.5,Math.PI,0);ctx.fill();  /* hair */
+  ctx.fillStyle='#1c2430';ctx.beginPath();ctx.arc(4*P.face,-13,1.8,0,6.29);ctx.fill();
+  /* sword swing */
+  const sw=P.atkT>0?(0.32-P.atkT)/0.32:0;
+  ctx.save();ctx.translate(13*P.face,0);ctx.rotate(P.face*(P.atkT>0?-1.9+sw*2.6:-0.5));
+  ctx.fillStyle='#d7e6f2';ctx.fillRect(0,-3,34,6);
+  ctx.fillStyle='#c79a12';ctx.fillRect(-3,-7,5,14);ctx.restore();
+  if(P.atkT>0){ctx.strokeStyle='rgba(174,231,255,.65)';ctx.lineWidth=7;
+    ctx.beginPath();ctx.arc(0,0,62,P.face>0?-1.5+sw*2.4:Math.PI+1.5-sw*2.4,P.face>0?-0.5+sw*2.4:Math.PI+0.5-sw*2.4,P.face<0);ctx.stroke()}
+  ctx.restore();
+  /* particles + floats */
+  parts.forEach(p=>{ctx.globalAlpha=clamp(p.life,0,1);ctx.fillStyle=p.c;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,6.29);ctx.fill()});
+  ctx.globalAlpha=1;ctx.font='bold 16px sans-serif';ctx.textAlign='center';
+  floats.forEach(f=>{ctx.globalAlpha=clamp(f.life,0,1);ctx.fillStyle=f.c;ctx.fillText(f.txt,f.x,f.y)});
+  ctx.globalAlpha=1;
+  /* off-screen crystal guide arrow */
+  if(playing&&!over){let target=got>=12?portal:crystals.filter(c=>!c.got).sort((a,b)=>dist2(P,a)-dist2(P,b))[0];
+    if(target){const d=Math.hypot(target.x-P.x,target.y-P.y);
+      if(d>Math.max(W,H)/2){const a=Math.atan2(target.y-P.y,target.x-P.x);
+        const ax=P.x+Math.cos(a)*120,ay=P.y+Math.sin(a)*120;
+        ctx.save();ctx.translate(ax,ay);ctx.rotate(a);ctx.fillStyle=got>=12?'#ffe27a':'#7ee7ff';
+        ctx.beginPath();ctx.moveTo(18,0);ctx.lineTo(-10,-11);ctx.lineTo(-4,0);ctx.lineTo(-10,11);ctx.closePath();ctx.fill();ctx.restore();
+        ctx.fillStyle='#fff';ctx.font='bold 13px sans-serif';ctx.fillText(Math.round(d/10)+'m',ax,ay-22)}}}
+  ctx.restore();
+  /* soft vignette + day tint */
+  const vg=ctx.createRadialGradient(W/2,H/2,Math.min(W,H)*.42,W/2,H/2,Math.max(W,H)*.75);
+  vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(1,'rgba(6,20,34,.38)');
+  ctx.fillStyle=vg;ctx.fillRect(0,0,W,H);
+  drawMinimap();
+}
+function drawMinimap(){
+  const s=150/WORLD;mmx.clearRect(0,0,150,150);
+  mmx.fillStyle='#7cc46a';mmx.fillRect(0,0,150,150);
+  mmx.fillStyle='#dfeef5';mmx.fillRect(0,0,150,150*.3);
+  mmx.fillStyle='#e9d28a';mmx.fillRect(0,150*.82,150,150*.18);
+  mmx.strokeStyle='#4db8e8';mmx.lineWidth=6;mmx.beginPath();
+  for(let y=0;y<=WORLD;y+=160){const x=riverX(y)*s;y===0?mmx.moveTo(x,0):mmx.lineTo(x,y*s)}mmx.stroke();
+  mmx.fillStyle='#b07a45';houses.forEach(h=>mmx.fillRect(h.x*s-2,h.y*s-2,4,4));
+  crystals.forEach(c=>{if(!c.got){mmx.fillStyle='#19c8ff';mmx.beginPath();mmx.arc(c.x*s,c.y*s,3,0,6.29);mmx.fill()}});
+  mmx.fillStyle=got>=12?'#ffe27a':'#8fd0ff';mmx.beginPath();mmx.arc(portal.x*s,portal.y*s,4.5,0,6.29);mmx.fill();
+  mmx.fillStyle='#fff';mmx.strokeStyle='#07303f';mmx.lineWidth=1.6;
+  mmx.beginPath();mmx.arc(P.x*s,P.y*s,4,0,6.29);mmx.fill();mmx.stroke();
+}
+
+/* ---------- flow ---------- */
+function gameOver(win){
+  over=true;playing=false;
+  if(win){sfx.win();for(let i=0;i<5;i++)setTimeout(()=>burst(portal.x+(Math.random()-.5)*240,portal.y+(Math.random()-.5)*240,['#ffe27a','#7ee7ff','#ff8fb2','#7ee787'][i%4],40),i*180)}
+  else sfx.hurt();
+  const mins=Math.floor(elapsed/60),secs=String(Math.floor(elapsed%60)).padStart(2,'0');
+  const score=got*100+coinN*10+P.lvl*50+(win?500:0);
+  setTimeout(()=>{const ov=$('overlay');ov.style.display='flex';
+    $('card').innerHTML=(win?'<h1>🏆 Vale Restored!</h1><h2>YOU WIN</h2>':'<h1>💀 Fallen Hero</h1><h2>GAME OVER</h2>')
+      +'<p>'+(win?'All 12 Sky Crystals shine again above Crystal Vale. The villagers cheer your name!':'The shadow slimes overwhelmed you… but heroes always rise again.')+'</p>'
+      +'<p>💎 Crystals <b>'+got+' / 12</b> &nbsp; 🪙 Coins <b>'+coinN+'</b> &nbsp; ⭐ Level <b>'+P.lvl+'</b><br>⏱ Time <b>'+mins+':'+secs+'</b> &nbsp; 🏅 Score <b>'+score+'</b></p>'
+      +'<button onclick="location.reload()">↻ Play Again</button>';
+  },win?900:500);
+}
+$('startBtn').addEventListener('click',()=>{
+  $('overlay').style.display='none';
+  $('touchUI').classList.add('on');
+  playing=true;startT=performance.now();last=startT;
+  toast('🗺️ Follow the blue arrow to the nearest crystal!');
+  beep(660,.15,'triangle');
+});
+setHP();
+requestAnimationFrame(update);
+</script>
+</body>
+</html>
